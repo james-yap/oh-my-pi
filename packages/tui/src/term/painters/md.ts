@@ -14,6 +14,8 @@
  */
 import type { TspMarkdownProps } from "@oh-my-pi/pi-wire";
 import { signal } from "../../reactive";
+import { expandMathRows, mathTypesetting } from "../../math/math-images";
+import { markdownLook } from "../../text/markdown/look";
 import { renderMarkdownFrame, takeExtensionLinks } from "../../text/markdown";
 import { definePainter, EMPTY_BLOCK, type Hit } from "../paint";
 
@@ -37,6 +39,7 @@ definePainter("md", (node, cx) => {
 	if (!text.trim()) return EMPTY_BLOCK;
 	const stream = props.stream === true;
 	const schemes = linkSchemes();
+	const math = mathTypesetting(text, markdownLook().math ?? true, cx.images, cx.theme);
 	const frame = renderMarkdownFrame(text, cx.width, {
 		theme: cx.theme,
 		stream,
@@ -44,12 +47,14 @@ definePainter("md", (node, cx) => {
 		hyperlinks: cx.hyperlinks,
 		textSizing: cx.textSizing,
 		linkSchemes: schemes.length > 0 ? schemes : undefined,
+		math,
 	});
 	if (frame.rows.length === 0) return EMPTY_BLOCK;
-	let rows = frame.rows;
+	const expanded = math && cx.images ? expandMathRows(frame.rows, frame.stable, cx.width, cx.images) : frame;
+	let rows = expanded.rows;
 	let hits: Hit[] | undefined;
 	if (schemes.length > 0) {
-		rows = frame.rows.map((line, row) => {
+		rows = expanded.rows.map((line, row) => {
 			const taken = takeExtensionLinks(line);
 			for (const link of taken.links) {
 				(hits ??= []).push({
@@ -64,6 +69,6 @@ definePainter("md", (node, cx) => {
 			return taken.row;
 		});
 	}
-	const stable = stream && frame.stable > 0 ? frame.stable : undefined;
+	const stable = stream && expanded.stable > 0 ? expanded.stable : undefined;
 	return { rows, ...(stable !== undefined && { stable }), ...(hits && { hits }) };
 });

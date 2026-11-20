@@ -54,6 +54,8 @@
 		"bench:scenarios": "bun bench/scenarios.tsx"
 	},
 	"dependencies": {
+		"@mathjax/mathjax-newcm-font": "catalog:",
+		"@mathjax/src": "catalog:",
 		"@oh-my-pi/pi-natives": "catalog:",
 		"@oh-my-pi/pi-utils": "catalog:",
 		"@oh-my-pi/pi-wire": "catalog:"

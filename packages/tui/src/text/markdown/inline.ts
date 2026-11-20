@@ -3,6 +3,7 @@
  * soft line breaks; the block renderer wraps it).
  */
 import type { TspSpan } from "@oh-my-pi/pi-wire";
+import { type MathTypesetting, mathRun } from "../../math/math-images";
 import { languageKey } from "../../theme/symbols";
 import { SgrState, sgrParams } from "../ansi";
 import { languageFromPath } from "../lang";
@@ -40,6 +41,11 @@ export interface InlineEnvironment {
 	readonly latex?: LatexOptions;
 	/** Inside a link's label: file:line and commit chips draw as the text they were written as. */
 	readonly inLink?: boolean;
+	/**
+	 * Typeset formulas up to `columns` wide as images (marker runs the `md` painter expands);
+	 * absent, or a formula MathJax rejects or that is too wide, draws as Unicode.
+	 */
+	readonly math?: { readonly typeset: MathTypesetting; readonly columns: number };
 }
 
 const ENTITY: Readonly<Record<string, string>> = {
@@ -353,9 +359,16 @@ export function renderInline(
 			case "br":
 				lineBreak();
 				break;
-			case "math":
-				out += activeCtx().text(latexToUnicode((token as unknown as MathToken).text, env.latex));
+			case "math": {
+				const math = token as unknown as MathToken;
+				const run = env.math && mathRun(env.math.typeset, math.text, math.display, env.math.columns);
+				// The run resets the foreground (it carries the formula's serial); the context's style resumes after it.
+				out +=
+					run === undefined
+						? activeCtx().text(latexToUnicode(math.text, env.latex))
+						: run + restoreStyle(ctx, sgr);
 				break;
+			}
 			case "location": {
 				const location = token as unknown as LocationToken;
 				if (env.inLink) {

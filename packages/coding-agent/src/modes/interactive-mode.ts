@@ -387,6 +387,7 @@ import {
 	cfgTuiColorfulMarkdown,
 	cfgTuiShowLinkUrl,
 	cfgTuiRenderMermaid,
+	cfgTuiRenderMath,
 	cfgTuiCodeFrame,
 	cfgTuiRenderEmbeds,
 	cfgTuiRenderSvg,
@@ -596,6 +597,7 @@ const cfgLiveUiSettings = combine({
 	"tui.colorfulMarkdown": cfgTuiColorfulMarkdown,
 	"tui.showLinkUrl": cfgTuiShowLinkUrl,
 	"tui.renderMermaid": cfgTuiRenderMermaid,
+	"tui.renderMath": cfgTuiRenderMath,
 	"tui.codeFrame": cfgTuiCodeFrame,
 	"tui.renderSvg": cfgTuiRenderSvg,
 	"tui.renderEmbeds": cfgTuiRenderEmbeds,
@@ -3851,6 +3853,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		setMarkdownLook({
 			colorful: cfgTuiColorfulMarkdown.get(this.settings),
 			mermaid: cfgTuiRenderMermaid.get(this.settings),
+			math: cfgTuiRenderMath.get(this.settings),
 			linkUrls: cfgTuiShowLinkUrl.get(this.settings),
 			codeFrame: cfgTuiCodeFrame.get(this.settings),
 		});
@@ -3957,6 +3960,7 @@ export class InteractiveMode implements InteractiveModeContext {
 				"tui.colorfulMarkdown",
 				"tui.showLinkUrl",
 				"tui.renderMermaid",
+				"tui.renderMath",
 				"tui.codeFrame",
 				"tui.renderSvg",
 				"tui.renderEmbeds",
