@@ -29,7 +29,7 @@
  * oldest images no longer drawn are freed first. iTerm2 images are not
  * budgeted: they are text cells that stay drawn with the scrollback.
  */
-import { encodeSixelAsync } from "@oh-my-pi/pi-natives";
+import { encodeSixelAsync, rasterizeSvg } from "@oh-my-pi/pi-natives";
 import { logger } from "@oh-my-pi/pi-utils";
 import type { TerminalCapabilities } from "../contract";
 import type { Screen } from "../output/writer";
@@ -76,6 +76,12 @@ export interface ImageRequest extends ImageBounds {
 	 * one-row fallback, and the image is neither held nor transmitted.
 	 */
 	readonly cells?: boolean;
+	/**
+	 * Keep the image drawn and resident for good: it takes no budget slot and is never demoted
+	 * or freed by the budget. For small images drawn inside text (typeset math), which have no
+	 * fallback that keeps the text readable and are too many per frame for the budget.
+	 */
+	readonly pinned?: boolean;
 }
 
 /** What the rows show. */
@@ -113,10 +119,13 @@ export interface TerminalImagesOptions {
 	readonly screenRows?: Accessor<number>;
 }
 
-/** Converts image bytes (any format the runtime decodes) to base64 PNG. */
-export type PngConverter = (bytes: Uint8Array) => Promise<string>;
+/** Converts image bytes (any format the runtime decodes, and SVG) to base64 PNG at the source's pixel size. */
+export type PngConverter = (bytes: Uint8Array, source: ImageSource) => Promise<string>;
 
-const bunPng: PngConverter = bytes => new Bun.Image(bytes).png().toBase64();
+const bunPng: PngConverter = async (bytes, source) =>
+	source.mime === "image/svg+xml"
+		? (await rasterizeSvg(bytes, source.widthPx, source.heightPx, 1)).toBase64()
+		: new Bun.Image(bytes).png().toBase64();
 
 /** A SIXEL encode: undefined while running, null when it failed. */
 type SixelResult = Signal<string | null | undefined>;
@@ -129,6 +138,8 @@ interface Entry {
 	source: ImageSource;
 	/** Painting computations currently showing this image. */
 	refs: number;
+	/** Exempt from the budget ({@link ImageRequest.pinned}); once pinned, always pinned. */
+	pinned: boolean;
 	/** Within the budget (drawn) or demoted to its fallback. */
 	readonly live: Signal<boolean>;
 	/** Kitty: the screens whose image store holds the data. */
@@ -188,6 +199,11 @@ export class TerminalImages {
 		return this.#budget;
 	}
 
+	/** Whether images can be drawn as cells of text ({@link ImageRequest.cells}) now (reactive). */
+	placeholders(): boolean {
+		return this.#capabilities().images === "kitty" && this.#placeholders();
+	}
+
 	/** Change the budget; takes effect at the next settle. */
 	setBudget(budget: number): void {
 		if (budget === this.#budget) return;
@@ -221,6 +237,7 @@ export class TerminalImages {
 		// Placements and SIXEL/iTerm2 sequences address the screen: nothing else can share their rows.
 		if (request.cells && !placeholders) return { rows: [label], columns: visibleWidth(label), state: "fallback" };
 		const entry = this.#acquire(source);
+		if (request.pinned) entry.pinned = true;
 		const fallback = (): ImageRows => ({
 			rows: [label, ...Array.from({ length: box.rows - 1 }, () => RESERVED_ROW)],
 			columns: visibleWidth(label),
@@ -281,9 +298,9 @@ export class TerminalImages {
 		const budget = this.#capabilities().images === "iterm" ? 0 : this.#budget;
 		let changed = false;
 		batch(() => {
-			for (let index = 0; index < referenced.length; index++) {
-				const entry = referenced[index]!;
-				const live = budget <= 0 || index < budget;
+			let ranked = 0;
+			for (const entry of referenced) {
+				const live = entry.pinned || budget <= 0 || ranked++ < budget;
 				if (entry.live.peek() === live) continue;
 				entry.live.set(live);
 				changed = true;
@@ -423,6 +440,7 @@ export class TerminalImages {
 				seq: ++this.#seq,
 				source,
 				refs: 0,
+				pinned: false,
 				live: signal(true),
 				held: new Set(),
 				slots: new Map(),
@@ -507,7 +525,7 @@ export class TerminalImages {
 			const result = signal<string | null | undefined>(undefined);
 			entry.png = result;
 			const source = entry.source;
-			const converting = this.#convertPng(Buffer.from(source.data, "base64")).then(
+			const converting = this.#convertPng(Buffer.from(source.data, "base64"), source).then(
 				png => result.set(png),
 				(error: unknown) => {
 					logger.warn("pi-tui: PNG conversion failed", {
@@ -527,10 +545,10 @@ export class TerminalImages {
 	#trimResidents(ordered: readonly Entry[], multiplexer: TerminalCapabilities["multiplexer"]): void {
 		if (this.#budget <= 0) return;
 		let resident = 0;
-		for (const entry of ordered) if (entry.held.size > 0) resident++;
+		for (const entry of ordered) if (entry.held.size > 0 && !entry.pinned) resident++;
 		for (const entry of ordered) {
 			if (resident <= this.#budget) break;
-			if (entry.held.size === 0 || (entry.refs > 0 && entry.live.peek())) continue;
+			if (entry.pinned || entry.held.size === 0 || (entry.refs > 0 && entry.live.peek())) continue;
 			this.#free(entry, multiplexer);
 			resident--;
 		}

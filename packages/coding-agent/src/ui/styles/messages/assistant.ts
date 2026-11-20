@@ -21,6 +21,7 @@
  *   reported stable.
  */
 import type { UiNode } from "@oh-my-pi/pi-tui";
+import { expandMathRows, mathTypesetting, mathTypesettingKey } from "@oh-my-pi/pi-tui/math/math-images";
 import { type Block, defineRolePainter, type Hit, type PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { paintImage } from "@oh-my-pi/pi-tui/term/painters/image";
 import { routedLinkSchemes } from "@oh-my-pi/pi-tui/term/painters/md";
@@ -115,6 +116,9 @@ interface MarkdownNode extends UiNode {
 		textStyle: string | undefined;
 		schemes: readonly string[] | undefined;
 		look: MarkdownLook;
+		math: string;
+		/** Rows before typeset math expands and extension links come out ({@link finishReply}). */
+		rendered: ReplyFrame;
 		frame: ReplyFrame;
 	};
 }
@@ -132,6 +136,17 @@ function markdownRows(child: MarkdownNode, cx: PaintContext, thinking: boolean):
 	const schemes = thinking ? undefined : routedLinkSchemes();
 	const look = markdownLook();
 	const links = thinking ? undefined : term.links;
+	// Reply text typesets its math as images; thinking is dimmed prose, where Unicode math is enough.
+	const math = thinking
+		? undefined
+		: mathTypesetting(
+				source,
+				look.math ?? true,
+				cx.images,
+				theme,
+				theme.has("assistantMessageText") ? "assistantMessageText" : "text",
+			);
+	const mathKey = mathTypesettingKey(math);
 	// A host link resolver can change its targets in place.
 	const cacheable = !props.stream && !links?.size;
 	if (cacheable) {
@@ -145,11 +160,14 @@ function markdownRows(child: MarkdownNode, cx: PaintContext, thinking: boolean):
 			last.hyperlinks === hyperlinks &&
 			last.textStyle === textStyle &&
 			last.schemes === schemes &&
-			last.look === look
-		)
-			return last.frame;
+			last.look === look &&
+			last.math === mathKey
+		) {
+			// Typeset math is re-expanded on every paint: its images stay referenced only while a painter asks for them.
+			return math && cx.images ? finishReply(child, cx, last.rendered, true, schemes) : last.frame;
+		}
 	}
-	let frame: ReplyFrame = renderMarkdownFrame(source, width, {
+	const rendered: ReplyFrame = renderMarkdownFrame(source, width, {
 		theme,
 		paddingX,
 		codeIndent: thinking ? undefined : 0,
@@ -163,7 +181,35 @@ function markdownRows(child: MarkdownNode, cx: PaintContext, thinking: boolean):
 				}
 			: undefined,
 		linkSchemes: schemes?.length ? schemes : undefined,
+		math,
 	});
+	const frame = finishReply(child, cx, rendered, math !== undefined, schemes);
+	if (cacheable)
+		child[kCompleted] = {
+			source,
+			width,
+			theme,
+			paddingX,
+			hyperlinks,
+			textStyle,
+			schemes,
+			look,
+			math: mathKey,
+			rendered,
+			frame,
+		};
+	return frame;
+}
+
+/** A rendered reply with its typeset math expanded into image rows, then its extension links taken out as hits. */
+function finishReply(
+	child: UiNode,
+	cx: PaintContext,
+	rendered: ReplyFrame,
+	math: boolean,
+	schemes: readonly string[] | undefined,
+): ReplyFrame {
+	let frame = math && cx.images ? expandMathRows(rendered.rows, rendered.stable, cx.width, cx.images) : rendered;
 	if (schemes?.length) {
 		const hits: Hit[] = [];
 		const rows = frame.rows.map((line, row) => {
@@ -174,7 +220,6 @@ function markdownRows(child: MarkdownNode, cx: PaintContext, thinking: boolean):
 		});
 		frame = { rows, stable: frame.stable, ...(hits.length > 0 ? { hits } : {}) };
 	}
-	if (cacheable) child[kCompleted] = { source, width, theme, paddingX, hyperlinks, textStyle, schemes, look, frame };
 	return frame;
 }
 

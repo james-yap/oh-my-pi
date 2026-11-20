@@ -40,6 +40,7 @@ import { clipViewportImages, maskOverlayImages } from "../driver/images/viewport
 import { bubbleEvent, bubbleKey, bubblePaste, keypathOf, pathTo } from "../dispatch";
 import type { KeyEvent } from "../events";
 import type { ScrollRequest, UiNode } from "../node";
+import { mathEngineLoading } from "../math/math-images";
 import {
 	type Accessor,
 	batch,
@@ -282,13 +283,15 @@ interface Placed {
  * and whether an image is still being prepared.
  */
 export function driverImages(
-	images: Pick<TerminalImages, "rows" | "pending">,
+	images: Pick<TerminalImages, "rows" | "pending" | "placeholders">,
 	capabilities: () => TerminalCapabilities,
 ): PaintImages {
 	return {
 		rows: (source, request) => images.rows(source, request),
 		cell: () => capabilities().cell ?? DEFAULT_CELL,
-		pending: () => images.pending(),
+		// Math typeset as images is drawn as Unicode until MathJax loads: those rows are not final either.
+		pending: () => images.pending() || mathEngineLoading(),
+		placeholders: () => images.placeholders(),
 	};
 }
 

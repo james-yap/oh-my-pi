@@ -3,6 +3,7 @@
  * soft line breaks; the block renderer wraps it).
  */
 import type { TspSpan } from "@oh-my-pi/pi-wire";
+import { type MathTypesetting, mathRun } from "../../math/math-images";
 import { type LatexOptions, latexToUnicode } from "../latex";
 import { visibleWidth } from "../width";
 import type { MathToken, Token, Tokens } from "./lexer";
@@ -35,6 +36,11 @@ export interface InlineEnvironment {
 	readonly marks?: readonly TspSpan[];
 	/** Options forwarded to inline LaTeX rendering (color depth, italics support). */
 	readonly latex?: LatexOptions;
+	/**
+	 * Typeset formulas up to `columns` wide as images (marker runs the `md` painter expands);
+	 * absent, or a formula MathJax rejects or that is too wide, draws as Unicode.
+	 */
+	readonly math?: { readonly typeset: MathTypesetting; readonly columns: number };
 }
 
 const ENTITY: Readonly<Record<string, string>> = {
@@ -322,9 +328,13 @@ export function renderInline(env: InlineEnvironment, tokens: readonly Token[], c
 			case "br":
 				lineBreak();
 				break;
-			case "math":
-				out += ctx.text(latexToUnicode((token as unknown as MathToken).text, env.latex));
+			case "math": {
+				const math = token as unknown as MathToken;
+				const run = env.math && mathRun(env.math.typeset, math.text, math.display, env.math.columns);
+				// The run resets the foreground (it carries the formula's serial); the context's style resumes after it.
+				out += run === undefined ? ctx.text(latexToUnicode(math.text, env.latex)) : run + ctx.restore;
 				break;
+			}
 			case "checkbox":
 				break;
 			default:

@@ -70,6 +70,10 @@
 - Reactive values and effects now stop immediately if disposed during a refresh, such as when a `For` or `Index` list entry is removed ([#21248](https://github.com/can1357/oh-my-pi/pull/21248) by [@eggpeat](https://github.com/eggpeat)).
 - Rex now shows desktop notification text instead of ringing the terminal bell and marks typos with colored wavy underlines ([#21313](https://github.com/can1357/oh-my-pi/pull/21313) by [@paulodearaujo](https://github.com/paulodearaujo)).
 - Fixed inline images in Warp appearing as compressed strips by using the iTerm2 image protocol ([#21109](https://github.com/can1357/oh-my-pi/issues/21109), [#21238](https://github.com/can1357/oh-my-pi/pull/21238) by [@koeria](https://github.com/koeria)).
+### Added
+
+- LaTeX math in Markdown is typeset with MathJax and drawn as images on terminals with kitty Unicode placeholders (Kitty, Ghostty): display math as centered figures, inline math within the text line, which grows to fit taller formulas such as fractions; other terminals, and the block still streaming, keep the Unicode rendering
+- `ImageRequest.pinned` keeps an image drawn and resident outside the image budget, and the default PNG converter rasterizes SVG sources
 
 ## [19.4.1] - 2026-12-01
 

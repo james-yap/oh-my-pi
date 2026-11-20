@@ -35,6 +35,7 @@ import { mermaidRows } from "./mermaid";
 import { markdownLook } from "./look";
 import { type MarkdownStyles, markdownStyles, stylePrefix } from "./styles";
 import { growingTableCell, repairOrphanClosingFence, speculativeStreamingSource } from "./stream";
+import { type MathTypesetting, mathRun, mathTypesettingKey } from "../../math/math-images";
 import { renderTable } from "./table";
 
 /** How a document is drawn. */
@@ -96,6 +97,12 @@ export interface MarkdownOptions {
 	 * copying the whole block yields the hairlines, not the fence markdown.
 	 */
 	readonly codeFrame?: boolean;
+	/**
+	 * Typeset LaTeX math as images: formulas draw as marker runs the `md` painter expands into
+	 * kitty placeholder rows (`math/math-images.ts`). While streaming only the settled head does:
+	 * the block being written keeps Unicode math, so a growing formula is not typeset every frame.
+	 */
+	readonly math?: MathTypesetting;
 }
 
 /** A code row drawn at column 0 of the full width, outside every container. */
@@ -181,10 +188,10 @@ function renderBlocks(r: Renderer, tokens: readonly Token[], width: number, ctx:
 function renderBlock(r: Renderer, token: Token, width: number, ctx: InlineContext): Row[] {
 	switch (token.type) {
 		case "paragraph":
-			return wrap(renderInline(r.inline, (token as Tokens.Paragraph).tokens, ctx), width);
+			return wrap(renderInline(inlineAt(r, width), (token as Tokens.Paragraph).tokens, ctx), width);
 		case "text": {
 			const text = token as Tokens.Text;
-			const inline = text.tokens ? renderInline(r.inline, text.tokens, ctx) : ctx.text(text.text);
+			const inline = text.tokens ? renderInline(inlineAt(r, width), text.tokens, ctx) : ctx.text(text.text);
 			return wrap(inline, width);
 		}
 		case "heading":
@@ -491,7 +498,16 @@ function renderQuote(r: Renderer, token: Tokens.Blockquote, width: number): Row[
 	return inner.map(row => (typeof row === "string" ? border + styles.quote(row) : row));
 }
 
+/** The inline environment of prose `width` cells wide: formulas typeset as images take at most that width. */
+function inlineAt(r: Renderer, width: number): InlineEnvironment {
+	const typeset = r.options.math;
+	return typeset ? { ...r.inline, math: { typeset, columns: width } } : r.inline;
+}
+
 function renderDisplayMath(r: Renderer, latex: string, width: number, ctx: InlineContext): string[] {
+	const run = r.options.math && mathRun(r.options.math, latex, true, width);
+	// One row of marker cells, centered; the `md` painter grows it into the image's rows.
+	if (run !== undefined) return [spaces(Math.floor((width - visibleWidth(run)) / 2)) + run];
 	const rows = latexToBlock(latex, r.inline.latex);
 	if (rows.length === 0) return wrap(ctx.text(latexToUnicode(latex, r.inline.latex)), width);
 	return rows.flatMap(row => wrap(row, width));
@@ -792,6 +808,7 @@ function blockKey(width: number, options: MarkdownOptions, links: string): strin
 		options.textStyle ?? "",
 		options.codeIndent ?? 2,
 		options.linkSchemes?.join(",") ?? "",
+		mathTypesettingKey(options.math),
 		links,
 	].join("|");
 }
@@ -960,14 +977,17 @@ export function renderMarkdownFrame(source: string, width: number, given: Markdo
 	const settled = settledCount(tokens, normalized);
 	const head = keepStreamHead(source, tokens, settled, lexed.links, lexed.head);
 	const key = blockKey(width, options, lexed.links);
+	// The block being written draws its math as Unicode (see `MarkdownOptions.math`).
+	const tailOptions = options.math ? { ...options, math: undefined } : options;
+	const tailKey = blockKey(width, tailOptions, lexed.links);
 	// With reference definitions every block resolves them against the ones before it, the open tail
 	// too: rows are a function of the source up to them, whatever the settled count is.
 	const defined = lexed.links !== "";
 	if (settled === 0) {
 		const fence = { rows: 0 };
 		const rows = defined
-			? renderPriorDefinitions(tokens, 0, inner, width, options, true, fence)
-			: renderPart(tokens, inner, width, options, key, true, fence);
+			? renderPriorDefinitions(tokens, 0, inner, width, tailOptions, true, fence)
+			: renderPart(tokens, inner, width, tailOptions, tailKey, true, fence);
 		return {
 			rows: paddingY > 0 ? padVertically(rows, width, paddingY, []) : rows,
 			stable: fence.rows > 0 ? paddingY + fence.rows : 0,
@@ -997,8 +1017,8 @@ export function renderMarkdownFrame(source: string, width: number, given: Markdo
 	}
 	const fence = { rows: 0 };
 	const tailRows = defined
-		? renderPriorDefinitions(tokens, settled, inner, width, options, true, fence)
-		: renderPart(tokens.slice(settled), inner, width, options, key, true, fence);
+		? renderPriorDefinitions(tokens, settled, inner, width, tailOptions, true, fence)
+		: renderPart(tokens.slice(settled), inner, width, tailOptions, tailKey, true, fence);
 	const separator = headRows.length > 0 && tailRows.length > 0;
 	const rows: string[] = [];
 	for (let i = 0; i < paddingY; i++) rows.push(spaces(width));
