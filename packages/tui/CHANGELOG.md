@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- LaTeX math in Markdown is typeset with MathJax and drawn as images on terminals with kitty Unicode placeholders (Kitty, Ghostty): display math as centered figures, inline math within the text line, which grows to fit taller formulas such as fractions; other terminals, and the block still streaming, keep the Unicode rendering
+- `ImageRequest.pinned` keeps an image drawn and resident outside the image budget, and the default PNG converter rasterizes SVG sources
+
 ## [19.4.1] - 2026-12-01
 
 ### Changed

@@ -165,6 +165,8 @@ export interface PaintImages {
 	cell(): CellSize;
 	/** Whether an image's pixels are still being prepared (reactive): settled blocks stay out of history meanwhile. */
 	pending?(): boolean;
+	/** Whether images can be drawn as cells inside text (kitty Unicode placeholders) now (reactive). */
+	placeholders?(): boolean;
 }
 
 /** Paints one kind (or one role of a kind). */

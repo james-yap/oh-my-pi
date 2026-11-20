@@ -13,6 +13,8 @@ export interface MarkdownLook {
 	readonly linkUrls: boolean;
 	/** Draw code blocks (fenced and indented) as dashed hairlines instead of literal ``` rows (default off). */
 	readonly codeFrame?: boolean;
+	/** Typeset LaTeX math as images on terminals with kitty Unicode placeholders (default on). */
+	readonly math?: boolean;
 }
 
 const look = signal<MarkdownLook>({ colorful: true, mermaid: true, linkUrls: true, codeFrame: false });
@@ -22,14 +24,15 @@ export function markdownLook(): MarkdownLook {
 	return look();
 }
 
-/** Set the host's Markdown look (`tui.colorfulMarkdown`, `tui.renderMermaid`, `tui.showLinkUrl`, `tui.codeFrame`). */
+/** Set the host's Markdown look (`tui.colorfulMarkdown`, `tui.renderMermaid`, `tui.showLinkUrl`, `tui.codeFrame`, `tui.renderMath`). */
 export function setMarkdownLook(next: MarkdownLook): void {
 	const current = look();
 	if (
 		current.colorful !== next.colorful ||
 		current.mermaid !== next.mermaid ||
 		current.linkUrls !== next.linkUrls ||
-		(current.codeFrame ?? false) !== (next.codeFrame ?? false)
+		(current.codeFrame ?? false) !== (next.codeFrame ?? false) ||
+		(current.math ?? true) !== (next.math ?? true)
 	)
 		look.set(next);
 }

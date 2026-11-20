@@ -606,6 +606,19 @@ export const cfgTuiRenderSvg = register({
 	},
 });
 
+export const cfgTuiRenderMath = register({
+	id: "tui.renderMath",
+	type: "boolean",
+	default: true,
+	ui: {
+		tab: "appearance",
+		group: "Display",
+		label: "Render Math",
+		description:
+			"Typeset LaTeX math in replies as images on terminals with Kitty Unicode placeholders (Kitty, Ghostty); elsewhere it stays Unicode text",
+	},
+});
+
 export const cfgTuiRenderEmbeds = register({
 	id: "tui.renderEmbeds",
 	type: "boolean",

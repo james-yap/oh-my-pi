@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Math in replies renders as typeset images in Kitty and Ghostty, inline and display, instead of Unicode approximations; turn off with `tui.renderMath`
+
 ## [19.4.1] - 2026-12-01
 
 ### Added
